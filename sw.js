@@ -1,5 +1,5 @@
-const cacheName='dayfold-static-v2'
-const files=['./','index.html','app.js','sync.js','connection.js','style.css','plan.js','app.webmanifest','fonts/fraunces-450-latin.woff2','art/dawn.webp','art/dusk.webp','art/icon180.png','art/icon192.png','art/icon512.png']
+const cacheName='dayfold-static-v3'
+const files=['./','index.html','app.js','journal.js','sync.js','connection.js','style.css','plan.js','app.webmanifest','fonts/fraunces-450-latin.woff2','art/dawn.webp','art/dusk.webp','art/icon180.png','art/icon192.png','art/icon512.png']
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  for(const k of await caches.keys())if(k.startsWith('dayfold-static-')&&k!==cacheName)await caches.delete(k)

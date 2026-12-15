@@ -38,7 +38,13 @@
    <section id="routine"></section>
    <section class="notes">
     <div><label for="note" id="noteLabel">Session notes</label><span id="saved" role="status"></span></div>
+    <details id="completion" hidden>
+     <summary id="completionCount"></summary>
+     <p><strong>Completed</strong> <span id="finished"></span></p>
+     <p><strong>Unfinished</strong> <span id="unfinished"></span></p>
+    </details>
     <textarea id="note" rows="4" placeholder="How did it feel? What would you change next time?" spellcheck="true"></textarea>
+    <textarea id="copyFallback" aria-label="Session note to copy" readonly hidden></textarea>
     <div class="noteFoot"><span id="privacy"></span><button class="plain" id="copy"></button></div>
    </section>
    <p id="guidance"></p>

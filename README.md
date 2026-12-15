@@ -6,7 +6,9 @@ A mobile workout journal for one introductory week. Open the [web app](https://e
 
 Dayfold follows your device calendar. The weekday view defaults to Morning before 4 pm and Evening from 4 pm. Weekends have one flexible session. Use the week arrows to browse and Today to return. The introductory schedule repeats until you change it in `plan.js`. Each date has separate records.
 
-Tap a movement to see instructions, a cue and a countdown. For repeated holds, tap Next side after each interval. Timers share one active countdown and never check off a movement. Times include transitions and rest. Shorter alternatives have separate checkmarks and share the session note. A weekly export includes whichever version is selected for each session.
+Tap a movement to see instructions, a cue and a countdown. For repeated holds, tap Next side after each interval. Timers share one active countdown and never check off a movement. Times include transitions and rest. Shorter alternatives have separate checkmarks and share the session note. Each checkmark updates the summary above your notes. Tap the completion count to see which movements you finished and which are left. Copy note and the weekly journal include the selected version, count, percentage, both lists and any text you wrote. The percentage counts movements equally. Untouched workouts appear as “Not logged” and rest sessions have no score.
+
+The journal saves the selected session title and movement lists in `completion` alongside your own `note`. Earlier entries without a summary use the current schedule to reconstruct it. Editing only your text preserves the saved lists. When automatic sync is enabled these fields are included in the public journal.
 
 | Day | Morning | Evening or flexible daytime |
 | --- | --- | --- |

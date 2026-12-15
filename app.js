@@ -1,5 +1,6 @@
 import {week,guides,dayIndex,key,shift,period,getPlan} from './plan.js'
 import {sync,merge,setupLink,repoLink,verifyOwner} from './sync.js'
+import {label,moveKey,snapshot,completionCount,sessionNote,unlogged} from './journal.js'
 import {remember,restore,forget} from './connection.js'
 
 const $=id=>document.getElementById(id)
@@ -20,11 +21,14 @@ const fmt=(d,options)=>d.toLocaleDateString('en-US',options)
 const fmtDay=d=>fmt(d,{weekday:'long',month:'long',day:'numeric'})
 const fmtShort=d=>fmt(d,{month:'short',day:'numeric'})
 const duration=s=>s%60?(s<60?s+' sec':Math.floor(s/60)+'m '+s%60+'s'):s/60+' min'
-const label=(day,slot)=>day>=5?'Daytime':slot?'Evening':'Morning'
 const storageKey='dayfold.journal.v1'
 let records={},readError=false
 function error(message){$('error').hidden=false;$('error').textContent=message}
-try{records=merge({},JSON.parse(localStorage.getItem(storageKey)||'{}'))}
+try{
+ const stored=JSON.parse(localStorage.getItem(storageKey)||'{}')
+ records=merge({},stored)
+ if(Object.values(stored).some(entry=>entry.completion===undefined))persist()
+}
 catch{readError=true;error('Can’t read saved data. Changes are temporary. Copy your journal before closing.')}
 let now=new Date(),date=now,slot=dayIndex(date)>=5?0:period(now),day,plan,id,row,moves,activeTimer,toastId
 let revision=0,failures=0,retryAfter=0,activeRequest,paused=false
@@ -43,7 +47,19 @@ function persist(){
   return true
  }catch{error('Device storage unavailable. Copy your journal before closing.');return false}
 }
-function save(){
+function showCompletion(){
+ const summary=row.completion
+ const count=summary?completionCount(summary):''
+ $('completion').hidden=!count
+ $('completionCount').textContent=count
+ $('finished').textContent=summary?.completed.join(', ')||'None'
+ $('unfinished').textContent=summary?.unfinished.join(', ')||'None'
+ $('copy').disabled=!count&&!row.note.trim()
+ $('copyFallback').hidden=true
+}
+function save({noteOnly=false}={}){
+ if(!noteOnly||!row.completion)row.completion=snapshot(id,row)
+ showCompletion()
  row.updated=Math.max(Date.now(),row.updated+1)
  records[id]=row
  $('saved').textContent=persist()?'Saved locally':'Unsaved'
@@ -201,7 +217,7 @@ $('copy').innerHTML=icon('copy',17)+'Copy note'
 $('copyAll').innerHTML=icon('copy')+'Copy week'
 $('share').innerHTML=icon('share')+'Share'
 $('share').hidden=!navigator.share
-$('note').oninput=()=>{row.note=$('note').value;save();$('copy').disabled=!row.note.trim()}
+$('note').oninput=()=>{row.note=$('note').value;save({noteOnly:true})}
 function select(d,s=dayIndex(d)>=5?0:period(new Date())){
  date=d;slot=s
  render()
@@ -241,7 +257,8 @@ function render(){
  $('noteLabel').textContent=label(day,slot)+' notes'
  $('note').value=row.note
  $('saved').textContent=row.updated?'Saved locally':''
- $('copy').disabled=!row.note.trim()
+ $('completion').open=false
+ showCompletion()
  $('privacy').textContent=token?'GitHub · '+$('syncLabel').textContent:'On this device'
  $('guidance').textContent=moves.length?'Times are estimates, including rest. Follow the reps at your own pace. Stop if a movement hurts.':''
  const aside=$('aside')
@@ -262,7 +279,7 @@ function render(){
  for(const [section,group] of plan.groups){
   if(section)list.insertAdjacentHTML('beforeend',`<h3>${section} <span>${duration(group.reduce((a,m)=>a+m.seconds,0))}</span></h3>`)
   for(const m of group){
-   const index=n++,mid=moveKey(m),[name,how,cue]=guides[m.id]
+   const index=n++,mid=moveKey(m,row.mini),[name,how,cue]=guides[m.id]
    const item=document.createElement('article')
    const dose=[m.dose,duration(m.seconds)].filter(Boolean).join(' · ')
    const detail='detail'+index
@@ -292,13 +309,12 @@ function render(){
  progress()
  paintTimer()
 }
-const moveKey=(m,mini=row.mini)=>(mini?'min/':'full/')+m.id
 function progress(){
- const done=moves.filter(m=>row.done.includes(moveKey(m))).length
+ const done=moves.filter(m=>row.done.includes(moveKey(m,row.mini))).length
  $('count').textContent=done===moves.length?'All done':done+' of '+moves.length
  document.querySelector('.progress div').style.width=done/moves.length*100+'%'
  document.querySelectorAll('article').forEach((item,i)=>{
-  const complete=row.done.includes(moveKey(moves[i]))
+  const complete=row.done.includes(moveKey(moves[i],row.mini))
   item.classList.toggle('complete',complete)
   item.querySelector('.check').setAttribute('aria-pressed',complete)
  })
@@ -307,7 +323,7 @@ function progress(){
 const timerLength=m=>m.holds?20:m.seconds
 function stop(){activeTimer=null}
 function startTimer(m){
- const tid=id+moveKey(m)
+ const tid=id+moveKey(m,row.mini)
  if(activeTimer?.id!==tid){
   activeTimer={id:tid,left:timerLength(m)*1000,round:1,total:m.holds||1,name:guides[m.id][0]}
  }
@@ -330,7 +346,7 @@ function paintTimer(){
   }
  }
  document.querySelectorAll('.timer').forEach((node,i)=>{
-  const m=moves[i],current=t?.id===id+moveKey(m),start=node.firstElementChild
+  const m=moves[i],current=t?.id===id+moveKey(m,row.mini),start=node.firstElementChild
   const seconds=current?Math.ceil(t.left/1000):timerLength(m)
   const part=m.holds>1?' · '+(current?(seconds?t.round:t.round%t.total+1):1)+'/'+m.holds:''
   const action=!current?'Start':t.end?'Pause':seconds?'Resume':t.round<t.total?'Next side':'Restart'
@@ -360,14 +376,8 @@ function report(){
   const d=shift(monday,i)
   lines.push('',fmtDay(d))
   sessions.forEach((_,s)=>{
-   const entry=records[key(d)+'/'+s]||empty()
-   const p=getPlan(i,s,entry.mini)
-   const items=p.groups.flatMap(g=>g[1])
-   const checked=items.filter(m=>entry.done.includes(moveKey(m,entry.mini)))
-   const status=items.length?' · '+checked.length+'/'+items.length+' done':''
-   lines.push(label(i,s)+' — '+p.title+(entry.mini?' (minimum)':p.optional?' (optional)':'')+status)
-   if(checked.length)lines.push('Completed: '+checked.map(m=>guides[m.id][0]).join(', '))
-   if(entry.note.trim())lines.push(entry.note.trim())
+   const entry=records[key(d)+'/'+s]
+   lines.push(entry?sessionNote(entry):unlogged(i,s))
   })
  })
  $('report').value=lines.join('\n')
@@ -378,9 +388,12 @@ $('book').onclose=()=>{$('token').value='';$('agree').checked=false}
 async function copy(field){
  const status=field===$('report')?msg=>$('copyStatus').textContent=msg:toast
  try{await navigator.clipboard.writeText(field.value);status('Copied')}
- catch{field.focus();field.select();status('Select Copy to finish.')}
+ catch{field.hidden=false;field.focus();field.select();status('Select Copy to finish.')}
 }
-$('copy').onclick=()=>copy($('note'))
+$('copy').onclick=()=>{
+ $('copyFallback').value=key(date)+' · '+sessionNote(row)
+ return copy($('copyFallback'))
+}
 $('copyAll').onclick=()=>copy($('report'))
 $('share').onclick=async()=>{
  try{await navigator.share({title:'Weekly journal',text:$('report').value})}

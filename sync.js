@@ -1,3 +1,5 @@
+import {snapshot,completionData} from './journal.js'
+
 const repo='enochpage/dayfold-journal'
 const endpoint='https://api.github.com/repos/'+repo+'/contents/journal.json'
 export const repoLink='https://github.com/'+repo
@@ -13,12 +15,19 @@ function decode(content){
  return JSON.parse(new TextDecoder().decode(bytes))
 }
 const valid=/^\d{4}-\d\d-\d\d\/[01]$/
+function completionFor(key,row){
+ const item=row.completion
+ if(item===undefined)return snapshot(key,row)
+ const names=list=>Array.isArray(list)&&list.every(x=>typeof x==='string')
+ if(!item||typeof item.session!=='string'||!names(item.completed)||!names(item.unfinished))throw new SyncError('Unexpected completion data. Sync paused.','pause')
+ return completionData(item.session,item.completed,item.unfinished)
+}
 export function merge(a,b){
  const result={}
  for(const data of [a,b]){
   for(const [key,row] of Object.entries(data)){
    if(!valid.test(key)||!row||!Number.isSafeInteger(row.updated)||typeof row.note!=='string'||!Array.isArray(row.done)||!row.done.every(x=>typeof x==='string')||typeof row.mini!=='boolean')throw new SyncError('Unexpected journal format. Sync paused.','pause')
-   if(!result[key]||row.updated>result[key].updated)result[key]={updated:row.updated,note:row.note,mini:row.mini,done:row.done}
+   if(!result[key]||row.updated>result[key].updated)result[key]={updated:row.updated,note:row.note,mini:row.mini,done:row.done,completion:completionFor(key,row)}
   }
  }
  return result

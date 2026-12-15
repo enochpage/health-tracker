@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {week,getPlan,guides,shift,key,dayIndex,period} from './plan.js'
+import {sessionNote,snapshot,unlogged} from './journal.js'
 import {sync,merge,verifyOwner} from './sync.js'
 
 test('Week 1 schedule and minimum alternatives',()=>{
@@ -25,7 +26,49 @@ test('Local days span month boundaries and switch at 4 pm',()=>{
  assert.equal(key(shift(monday,18)),'2027-01-01')
  assert.equal(dayIndex(shift(monday,6)),6)
 })
-const one={'2026-12-14/0':{updated:123,note:'测试 🎯',done:['full/march'],mini:false}}
+const id='2026-12-14/0'
+const legacy={updated:123,note:'测试 🎯',done:['full/march'],mini:false}
+const completion={session:'Morning — Mobility A',count:1,total:5,percent:20,
+ completed:['March in place'],unfinished:['Cat–cow','Supported 90/90 switches','Active hamstring mobilization','Supported shallow squat']}
+const one={[id]:{...legacy,completion}}
+
+test('Legacy checkmarks produce a readable session note without changing the original text',()=>{
+ const upgraded=merge({}, {[id]:legacy})
+ assert.deepEqual(upgraded,one)
+ assert.equal(sessionNote(upgraded[id]),[
+  'Morning — Mobility A · 1/5 completed (20%)',
+  'Completed: March in place',
+  'Unfinished: Cat–cow, Supported 90/90 switches, Active hamstring mobilization, Supported shallow squat',
+  'Notes: 测试 🎯'
+ ].join('\n'))
+})
+
+test('Minimum and full checkmarks stay independent, including all done and none done',()=>{
+ const row={...legacy,mini:true,note:''}
+ const summary=()=>sessionNote({...row,completion:snapshot(id,row)})
+ assert.match(summary(),/minimum\) · 0\/2 completed \(0%\)\nCompleted: None\nUnfinished: March in place, Cat–cow$/)
+ row.done=['min/cat','min/march']
+ assert.match(summary(),/2\/2 completed \(100%\)\nCompleted: March in place, Cat–cow\nUnfinished: None$/)
+ row.mini=false
+ assert.equal(snapshot(id,row).count,0)
+})
+
+test('Unlogged, optional and rest sessions have distinct descriptions',()=>{
+ assert.equal(unlogged(0,0),'Morning — Mobility A · Not logged')
+ assert.equal(unlogged(2,1),'Evening — Easy walk (optional) · Not logged')
+ const rest=snapshot('2026-12-14/1',legacy)
+ assert.equal(rest.percent,null)
+ assert.equal(sessionNote({note:'Rested',completion:rest}),'Evening — Rest\nNotes: Rested')
+ assert.match(snapshot('2026-12-19/0',legacy).session,/Daytime/)
+})
+
+test('Preserve prior plan names and allow only completion fields through sync',()=>{
+ const saved={...completion,session:'Morning — Earlier plan',completed:['Earlier exercise']}
+ const entry={...legacy,completion:{...saved,extra:'discard',percent:60}}
+ assert.deepEqual(merge({}, {[id]:entry})[id].completion,saved)
+ assert.throws(()=>merge({}, {[id]:{...legacy,completion:{}}}),{kind:'pause'})
+})
+
 test('Only newer session edits win, arbitrary fields never exported',()=>{
  const edited={'2026-12-14/0':{...one['2026-12-14/0'],note:'new',updated:124}}
  assert.deepEqual(merge(edited,one),edited)

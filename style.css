@@ -85,6 +85,10 @@ details{margin-top:16px;border-top:1px solid var(--rule)}
 summary{padding:14px 0;font-weight:550}
 #syncLabel{float:right;color:var(--accent)}
 details p{margin:8px 0 15px}
+#completion{margin-top:8px;border:0}
+#completion summary{color:var(--accent);padding:12px 0}
+#completion p{font-size:15px;line-height:1.5;color:var(--muted);margin:0 0 10px}
+#completion strong{display:block;color:var(--ink);font-weight:550}
 a{color:#216558;text-underline-offset:3px}
 .consent{gap:9px;margin:14px 0}
 .consent input{width:22px;height:22px;accent-color:var(--ink);flex:none}
