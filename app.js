@@ -1,5 +1,6 @@
 import {week,guides,dayIndex,key,shift,period,getPlan} from './plan.js'
-import {sync,merge,setupLink,repoLink} from './sync.js'
+import {sync,merge,setupLink,repoLink,verifyOwner} from './sync.js'
+import {remember,restore,forget} from './connection.js'
 
 const $=id=>document.getElementById(id)
 const paths={
@@ -26,6 +27,7 @@ function error(message){$('error').hidden=false;$('error').textContent=message}
 try{records=merge({},JSON.parse(localStorage.getItem(storageKey)||'{}'))}
 catch{readError=true;error('Can’t read saved data. Changes are temporary. Copy your journal before closing.')}
 let now=new Date(),date=now,slot=dayIndex(date)>=5?0:period(now),day,plan,id,row,moves,activeTimer,toastId
+let revision=0,failures=0,retryAfter=0,activeRequest,paused=false
 let token='',syncing=false,queue=false,syncTimeout
 const empty=()=>({updated:0,note:'',done:[],mini:false})
 function toast(message){
@@ -44,64 +46,154 @@ function persist(){
 function save(){
  row.updated=Math.max(Date.now(),row.updated+1)
  records[id]=row
- $('saved').textContent=persist()?'Saved':'Unsaved'
- if(token){
-  $('syncLabel').textContent='Pending'
-  clearTimeout(syncTimeout)
-  syncTimeout=setTimeout(send,2200)
- }
+ $('saved').textContent=persist()?'Saved locally':'Unsaved'
+ revision++
+ if(!token||paused)return
+ syncText('Pending','Changes are waiting for GitHub.')
+ schedule(2200)
 }
 function syncText(title,msg){
  $('syncLabel').textContent=title
  $('syncStatus').textContent=msg
  $('journal').classList.toggle('online',!!token)
- $('privacy').textContent=token?'Public sync enabled':'On this device'
+ $('privacy').textContent=token?'GitHub · '+title:'On this device'
+}
+function controls(connected,busy=false){
+ $('connect').hidden=connected
+ $('connected').hidden=!connected
+ $('disconnect').disabled=busy
+ $('retry').disabled=busy
+ for(const input of $('connect').elements)input.disabled=busy
+}
+function schedule(delay){
+ clearTimeout(syncTimeout)
+ syncTimeout=setTimeout(()=>void send(),Math.max(delay,retryAfter-Date.now()))
+}
+function deadline(){
+ const controller=new AbortController()
+ const timeout=setTimeout(()=>controller.abort(),20000)
+ return {controller,clear:()=>clearTimeout(timeout)}
 }
 async function send(){
- if(!token)return
+ if(!token||paused)return
  if(syncing){queue=true;return}
+ if(Date.now()<retryAfter){schedule(0);return}
+ clearTimeout(syncTimeout)
  syncing=true
- const current=token
+ const current=token,version=revision
+ const {controller,clear}=deadline()
+ activeRequest=controller
  syncText('Syncing','Checking GitHub…')
  try{
-  const result=await sync(current,structuredClone(records))
-  if(current!==token)return
+  const result=await sync(current,structuredClone(records),controller.signal)
+  if(current!==token||controller.signal.aborted)return
   const before=row.updated
   records=merge(records,result)
   persist()
-  if(records[id]?.updated>before){render()}else if(records[id])row=records[id]
+  if(records[id]?.updated>before)render()
+  else if(records[id])row=records[id]
   if($('book').open)report()
-  syncText('On','Last synced at '+new Date().toLocaleTimeString())
+  failures=0
+  retryAfter=0
+  if(version===revision){
+   syncText('Synced','Public journal updated at '+new Date().toLocaleTimeString())
+  }else{
+   syncText('Pending','Finishing your latest changes…')
+   queue=true
+  }
  }catch(e){
-  if(current===token){
-   syncText('Retry',e instanceof TypeError?'Unable to reach GitHub. Try again when online.':e.message)
-   if(!$('book').open)toast('Sync failed. Open Journal to retry.')
+  if(current!==token)return
+  queue=false
+  if(e.kind==='auth'){
+   await disconnect(e.message)
+  }else if(e.kind==='pause'||e instanceof SyntaxError){
+   paused=true
+   syncText('Paused',e.kind==='pause'?e.message:'Invalid GitHub response. Check the journal and retry.')
+  }else{
+   const wait=e.delay||Math.min(300000,5000*2**failures++)
+   if(e.delay>=60000)retryAfter=Date.now()+wait
+   syncText('Pending',(e.kind?e.message:'GitHub unavailable.')+' Retrying automatically.')
+   schedule(wait)
   }
  }finally{
+  clear()
+  activeRequest=null
   syncing=false
-  if(queue){queue=false;void send()}
+  if(queue){queue=false;schedule(0)}
+ }
+}
+function stopSync(){
+ token=''
+ paused=false
+ queue=false
+ failures=retryAfter=0
+ activeRequest?.abort()
+ clearTimeout(syncTimeout)
+}
+async function disconnect(message){
+ stopSync()
+ controls(true,true)
+ try{
+  await forget()
+  channel?.postMessage('disconnect')
+  controls(false)
+  syncText(message?'Reconnect':'Off',message||'Connection removed from this device. Past public commits remain on GitHub.')
+  if(message&&!$('book').open)toast('Open Journal to reconnect GitHub.')
+ }catch{
+  controls(true)
+  $('retry').disabled=true
+  syncText('Paused','Could not remove the stored connection. Tap Disconnect again or revoke the token on GitHub.')
+ }
+}
+const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('dayfold.connection'):null
+if(channel)channel.onmessage=e=>{
+ if(e.data==='disconnect'){
+  stopSync()
+  controls(false)
+  syncText('Off','Disconnected on this device.')
+ }
+}
+async function restoreConnection(){
+ controls(false,true)
+ try{
+  token=await restore()
+  controls(!!token)
+  if(token)void send()
+ }catch{
+  controls(false)
+  syncText('Off','Could not read the saved connection. Reconnect to enable automatic sync.')
  }
 }
 $('repoLink').href=repoLink
 $('setup').href=setupLink
-$('connect').onsubmit=e=>{
+$('connect').onsubmit=async e=>{
  e.preventDefault()
- if(!$('token').value.trim().startsWith('github_pat_')){syncText('Off','Use a fine-grained GitHub token.');return}
- token=$('token').value.trim()
- $('connect').reset()
- $('connect').hidden=true
- $('connected').hidden=false
- void send()
+ const candidate=$('token').value.trim()
+ if(!candidate.startsWith('github_pat_')){syncText('Off','Use a fine-grained GitHub token.');return}
+ controls(false,true)
+ syncText('Checking','Verifying your GitHub account…')
+ const {controller,clear}=deadline()
+ try{
+  await verifyOwner(candidate,controller.signal)
+  await remember(candidate)
+  token=candidate
+  $('connect').reset()
+  controls(true)
+  void send()
+ }catch(e){
+  controls(false)
+  syncText('Off',e.kind?e.message:e instanceof TypeError||controller.signal.aborted?'Could not reach GitHub. Check your connection and try again.':'Could not save this connection. Allow site storage and try again.')
+ }finally{clear()}
 }
-$('disconnect').onclick=()=>{
- token=''
- clearTimeout(syncTimeout)
- $('connect').hidden=false
- $('connected').hidden=true
- syncText('Off','Disconnected. Existing public commits remain on GitHub.')
-}
-$('retry').onclick=send
+$('disconnect').onclick=()=>void disconnect()
+$('retry').onclick=()=>{paused=false;void send()}
 window.addEventListener('online',send)
+function flush(){
+ if($('syncLabel').textContent==='Pending')void send()
+}
+$('note').addEventListener('blur',flush)
+window.addEventListener('pagehide',flush)
+window.addEventListener('pageshow',e=>{if(e.persisted)void send()})
 
 for(const n of ['prev','next','close'])$(n).innerHTML=icon(n,22)
 $('journal').innerHTML=icon('book')+'Journal'
@@ -148,9 +240,9 @@ function render(){
  $('subtitle').innerHTML=moves.length?icon('timer',18)+plan.minutes+' min <i></i> '+plan.focus:icon('moon',18)+'No workout scheduled'
  $('noteLabel').textContent=label(day,slot)+' notes'
  $('note').value=row.note
- $('saved').textContent=row.updated?'Saved':''
+ $('saved').textContent=row.updated?'Saved locally':''
  $('copy').disabled=!row.note.trim()
- $('privacy').textContent=token?'Public sync enabled':'On this device'
+ $('privacy').textContent=token?'GitHub · '+$('syncLabel').textContent:'On this device'
  $('guidance').textContent=moves.length?'Times are estimates, including rest. Follow the reps at your own pace. Stop if a movement hurts.':''
  const aside=$('aside')
  aside.innerHTML=''
@@ -259,7 +351,7 @@ function resume(){
  else calendar()
 }
 setInterval(resume,30000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){resume();void send()}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else{resume();void send()}})
 function report(){
  const monday=shift(date,-day)
  $('weekLabel').textContent=fmtShort(monday)+' – '+fmtShort(shift(monday,6))+', '+shift(monday,6).getFullYear()
@@ -295,4 +387,5 @@ $('share').onclick=async()=>{
  catch(e){if(e.name!=='AbortError')$('copyStatus').textContent='Use Copy week instead.'}
 }
 render()
+void restoreConnection()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline mode unavailable'))

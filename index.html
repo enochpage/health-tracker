@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#faf8f2">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -56,13 +57,13 @@
  <summary>GitHub sync <span id="syncLabel">Off</span></summary>
  <p>Sync publishes <strong>all dates, notes and progress</strong> to the public <a id="repoLink" target="_blank" rel="noopener">dayfold-journal</a> repository. Anyone can read them, including earlier versions. Avoid private details. The latest edit wins for each session.</p>
  <form id="connect">
- <p>Use a <a id="setup" target="_blank" rel="noopener">fine-grained token</a> for <strong>enochpage/dayfold-journal</strong> only. Choose Contents → Read and write. The token stays in memory until you disconnect or reload.</p>
+ <p>Use a <a id="setup" target="_blank" rel="noopener">fine-grained token</a> for <strong>enochpage/dayfold-journal</strong> only. Choose Contents → Read and write. Dayfold will remember it on this device until you disconnect. Use only a trusted device.</p>
  <input id="token" aria-label="Fine-grained GitHub token" type="password" autocomplete="off" placeholder="Fine-grained token" required>
- <label class="consent"><input id="agree" type="checkbox" required> I want to publish my journal publicly.</label>
- <button class="filled">Start public sync</button>
+ <label class="consent"><input id="agree" type="checkbox" required> Automatically publish all my notes and progress, including existing entries.</label>
+ <button class="filled">Enable automatic sync</button>
  </form>
  <div class="actions" id="connected" hidden><button class="plain" id="disconnect">Disconnect</button><button class="filled" id="retry">Sync now</button></div>
- <p id="syncStatus" role="status"></p>
+ <p id="syncStatus" aria-live="polite" role="status"></p>
  </details>
 </dialog>
 <div id="message" role="status"></div>
