@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf8f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dayfold">
+<title>Dayfold · Workout journal</title>
+<link rel="manifest" href="./app.webmanifest">
+<link rel="apple-touch-icon" href="./art/icon180.png">
+<link rel="icon" href="./art/icon192.png">
+<link rel="preload" href="./fonts/fraunces-450-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="37" height="36" viewBox="0 0 38 36" fill="currentColor" aria-hidden="true"><circle cx="21" cy="10" r="6" fill="#d36b41"/><path d="M0 28 12 10l9 13 6-9 11 14h-6L27 21l-6 9-9-13-7 11zm9 0 3-5 3 5z"/></svg>Dayfold</div>
+  <button id="journal" class="plain"></button>
+</header>
+<main>
+ <section class="calendar" aria-label="Week calendar">
+  <div class="months"><div><h2 id="month"></h2><button id="today" hidden>Today</button></div><div><button id="prev" aria-label="Previous week"></button><button id="next" aria-label="Next week"></button></div></div>
+  <div id="dates"></div>
+ </section>
+ <div class="layout">
+  <div class="left">
+   <section id="landscape" aria-label="Selected workout">
+     <div id="slots"></div>
+     <div class="caption"><h1></h1><div id="subtitle"></div></div>
+   </section>
+   <div id="aside"></div>
+  </div>
+  <div class="right">
+   <section id="routine"></section>
+   <section class="notes">
+    <div><label for="note" id="noteLabel">Session notes</label><span id="saved" role="status"></span></div>
+    <textarea id="note" rows="4" placeholder="How did it feel? What would you change next time?" spellcheck="true"></textarea>
+    <div class="noteFoot"><span id="privacy"></span><button class="plain" id="copy"></button></div>
+   </section>
+   <p id="guidance"></p>
+  </div>
+ </div>
+ <p id="error" role="alert" hidden></p>
+ <noscript>Enable JavaScript to use your weekly journal.</noscript>
+</main>
+<dialog id="book" aria-labelledby="bookTitle">
+ <div class="bookHead"><h2 id="bookTitle">Weekly journal</h2><button id="close" aria-label="Close journal"></button></div>
+ <p id="weekLabel"></p>
+ <textarea readonly id="report" aria-label="Weekly report"></textarea>
+ <div class="actions"><button id="share" class="plain"></button><button id="copyAll" class="filled"></button></div>
+ <p id="copyStatus" role="status"></p>
+ <details id="sync">
+ <summary>GitHub sync <span id="syncLabel">Off</span></summary>
+ <p>Sync publishes <strong>all dates, notes and progress</strong> to the public <a id="repoLink" target="_blank" rel="noopener">dayfold-journal</a> repository. Anyone can read them, including earlier versions. Avoid private details. The latest edit wins for each session.</p>
+ <form id="connect">
+ <p>Use a <a id="setup" target="_blank" rel="noopener">fine-grained token</a> for <strong>enochpage/dayfold-journal</strong> only. Choose Contents → Read and write. The token stays in memory until you disconnect or reload.</p>
+ <input id="token" aria-label="Fine-grained GitHub token" type="password" autocomplete="off" placeholder="Fine-grained token" required>
+ <label class="consent"><input id="agree" type="checkbox" required> I want to publish my journal publicly.</label>
+ <button class="filled">Start public sync</button>
+ </form>
+ <div class="actions" id="connected" hidden><button class="plain" id="disconnect">Disconnect</button><button class="filled" id="retry">Sync now</button></div>
+ <p id="syncStatus" role="status"></p>
+ </details>
+</dialog>
+<div id="message" role="status"></div>
+</body>
+</html>

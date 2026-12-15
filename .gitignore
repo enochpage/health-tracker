@@ -1,0 +1,15 @@
+.*
+!.gitignore
+!.nojekyll
+node_modules/
+private/
+*.local.*
+*.log
+*.sqlite*
+*.pem
+*.env
+notes/
+Conversation_Notes/
+*.DS_Store
+build/
+previews/
